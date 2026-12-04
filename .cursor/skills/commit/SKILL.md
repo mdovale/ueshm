@@ -2,8 +2,8 @@
 name: commit
 description: >-
   Write a Conventional Commits message with a 72-character line limit and
-  create the commit. Use when the user runs /commit or asks for a
-  conventional commit message for the current changes.
+  create the commit. Use when the user runs /commit or asks to commit the
+  current changes. For a message with no git changes, use /commit-message.
 disable-model-invocation: true
 ---
 

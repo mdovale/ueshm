@@ -24,6 +24,6 @@ Report:
 - The ctest names.
 - Which doc owns protocol, tool, plugin, build, and Windows.
 - The project rules: commit lines at 72 characters, and living docs move with the code.
-- The other commands: `/commit` and `/doc-drift`.
+- The other commands: `/commit`, `/commit-message`, and `/doc-drift`.
 
 Stop there. Go into one doc only if asked.
