@@ -8,7 +8,7 @@ When this file and a living doc disagree, the doc wins. Protocol numbers stay in
 
 `.cursor/rules/docs-sync.mdc` names which doc owns which facts. Update that doc in the same change as the code. `/doc-drift` checks the pairs. `.cursor/rules/conventional-commits.mdc` is the commit message rule. `/commit` creates the commit. `/commit-message` only prints one. `/onboard` is the orientation pass, and it stops at the map.
 
-`docs/M1.md` and `docs/keynote/` are the milestone record. Leave them as written.
+`docs/milestones/M1.md` and `docs/keynote/` are the milestone record. Leave them as written.
 
 ## Before editing
 

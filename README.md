@@ -27,7 +27,7 @@ The tool creates the region and the child. The plugin only opens the region. Byt
 | `docs/plugin.md` | Module startup, the ticker, and the version-2 timestep and HUD |
 | `docs/build.md` | CMake, the five tests, the plugin build, CI, failed runs |
 | `WINDOWS.md` | Windows install and the Visual Studio debugger |
-| `docs/M1.md` | Milestone 1: each step, what it refused, and the run that checked it |
+| `docs/milestones/M1.md` | Milestone 1: each step, what it refused, and the run that checked it |
 | `docs/keynote/m0`, `docs/keynote/m1` | Slides for each milestone. `make` in that directory builds the PDF |
 
 ## Build and run

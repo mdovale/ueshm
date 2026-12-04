@@ -18,6 +18,6 @@ A change to a behavior, layout, flag, command, test, or build step updates the d
 
 Protocol numbers live in `docs/protocol.md`. Other docs name the fact and point there. When `README.md` already states a fact, update that sentence. Do not add a second copy of a table.
 
-`docs/M1.md` and `docs/keynote/` are the milestone record. Leave them as written.
+`docs/milestones/M1.md` and `docs/keynote/` are the milestone record. Leave them as written.
 
 `/doc-drift` checks these pairs and reports mismatches.

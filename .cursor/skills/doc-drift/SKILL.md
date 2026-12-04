@@ -11,7 +11,7 @@ disable-model-invocation: true
 
 Read-only. Report drift. Do not edit files.
 
-Use the ownership table in `.cursor/rules/docs-sync.mdc`. Skip `docs/M1.md` and `docs/keynote/`.
+Use the ownership table in `.cursor/rules/docs-sync.mdc`. Skip `docs/milestones/M1.md` and `docs/keynote/`.
 
 If `git diff` or `git diff --cached` is non-empty, check the changed facts first, then the rest of each pair those files belong to. On a clean tree, check every living pair.
 
