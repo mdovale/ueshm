@@ -34,6 +34,8 @@ The tool creates the region and the child. The plugin only opens the region. Byt
 
 CMake builds `uectl` and the tests. It does not build the plugin. Unreal does not compile a missing module under `-unattended`, so build the plugin once before any engine command. Commands, generators, and CI are in `docs/build.md`.
 
+`./build.sh` builds the tool and the plugin, and finds the engine when `--engine` is not given. `./test.sh` builds the tool and runs the tests. Both also run in Git Bash on Windows. Their flags and the engine search are in `docs/build.md`.
+
 Tool and tests, from the repo root:
 
 ```

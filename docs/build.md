@@ -2,6 +2,16 @@
 
 CMake builds `uectl` and the tests. Unreal builds the plugin. CI runs the tests and does not install the engine. The engine run is manual.
 
+## Scripts
+
+`./build.sh` and `./test.sh` wrap the commands in the sections below. They run under bash 3.2 or newer on macOS and Linux, and under Git Bash on Windows. `.gitattributes` keeps `*.sh` at LF, because Git Bash fails on CRLF scripts.
+
+`./build.sh` configures and builds `build/` with the CI flags: Release, plus `-A x64` when the generator is Visual Studio. It then runs the host's plugin line from Plugin below. Flags are `--engine <root>`, `--tool-only`, `--plugin-only`, `--config <cfg>`, and `--clean`. `--clean` deletes the output of each part this run builds, before that part is built. For the tool that is `build/`. For the plugin it is `project/Binaries`, `project/Intermediate`, `project/DerivedDataCache`, `project/Saved/UnrealBuildTool`, and `Binaries` and `Intermediate` under `plugin/UEShmBridge`. Editor logs elsewhere under `project/Saved` stay. Unreal's output is also written to `build/logs/plugin-<platform>.log`. On macOS, when `UnrealEditor.modules` names an older `libUnrealEditor-UEShmBridge*.dylib` than the newest one, the script deletes `UnrealEditor.modules` and `UnrealEditor.target` and builds once more.
+
+The engine comes from `--engine`, then `UE_ROOT`, then discovery. Discovery reads the Epic launcher's `LauncherInstalled.dat` (macOS, Windows), `Epic/UnrealEngine/Install.ini` (macOS, Linux), and the registry (Windows), then tries default folders such as `/Users/Shared/Epic Games/UE_<ver>`, `/Applications/Epic Games/UE_<ver>`, and `C:\Program Files\Epic Games\UE_<ver>`. A candidate must contain the host's `Build.sh` or `Build.bat`, and its `Engine/Build/Build.version` must match `EngineAssociation` in `project/ueshm.uproject`. When nothing matches, the script lists each rejected folder and why.
+
+`./test.sh` runs `./build.sh --tool-only`, then `ctest --test-dir build --output-on-failure -C Release`. `--no-build` skips the build. Arguments after `--` go to `ctest`, for example `./test.sh -- -R ring`. The tests do not start Unreal, so it needs no engine.
+
 ## Tool and tests
 
 C++17, exceptions off (`-fno-exceptions`, or MSVC `/EHs-c- /D_HAS_EXCEPTIONS=0`). CMake 3.20 or newer. Unix Makefiles on macOS and Linux. The Visual Studio generator on Windows.

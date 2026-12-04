@@ -49,6 +49,8 @@ This does not happen when you build the solution. From the same prompt:
 
 The first build takes a few minutes. The output is a DLL under `project\Binaries\Win64\`.
 
+From Git Bash at the repo root, `./build.sh` runs the CMake lines from step 3 and this plugin build. It finds the engine through the launcher's install list, the registry, or `C:\Program Files\Epic Games\UE_5.8`. `./test.sh` runs the tests. The flags are in `docs/build.md`.
+
 ## 5. Run the demo
 
 From `build\Release`, or with F5 using the arguments from step 3:
