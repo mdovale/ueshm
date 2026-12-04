@@ -1,0 +1,23 @@
+---
+description: Update the living doc that owns a fact in the same change as the code
+alwaysApply: true
+---
+
+# Docs stay with the code
+
+A change to a behavior, layout, flag, command, test, or build step updates the doc that owns that fact in the same change.
+
+| Doc | Owns | Sources |
+|---|---|---|
+| `docs/protocol.md` | Header, rings, records, orders, bulk, fences | `common/protocol.h`, `common/ring.h` |
+| `docs/tool.md` | `uectl` commands, launch flags, timeouts, cleanup | `tool/` |
+| `docs/plugin.md` | Startup, the ticker, the timestep, the HUD | `plugin/` |
+| `docs/build.md` | CMake targets, tests, plugin build, CI, failed runs | `CMakeLists.txt`, `.github/workflows/ci.yml` |
+| `WINDOWS.md` | Windows install and the Visual Studio debugger | Windows paths in the sources above |
+| `README.md` | The short index and the run story | Facts it already states |
+
+Protocol numbers live in `docs/protocol.md`. Other docs name the fact and point there. When `README.md` already states a fact, update that sentence. Do not add a second copy of a table.
+
+`docs/M1.md` and `docs/keynote/` are the milestone record. Leave them as written.
+
+`/doc-drift` checks these pairs and reports mismatches.

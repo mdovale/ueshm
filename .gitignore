@@ -7,7 +7,11 @@ Thumbs.db
 Desktop.ini
 
 # Editors
-.cursor/
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
+!.cursor/skills/
+!.cursor/skills/**
 .idea/
 .vs/
 .vscode/

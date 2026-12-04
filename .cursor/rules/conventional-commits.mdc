@@ -1,0 +1,27 @@
+---
+description: Conventional Commits with a 72-character line limit
+alwaysApply: true
+---
+
+# Commit messages
+
+Use Conventional Commits. Every line, subject and body, is at most 72 characters. Count the characters. Wrap a line that would pass 72.
+
+```
+type(scope): imperative summary
+
+Why the change was made. One fact per line, wrapped at 72.
+```
+
+- `type` is `feat`, `fix`, `docs`, `test`, `build`, `ci`, `refactor`, or `chore`.
+- `scope` is optional and lowercase: `shm`, `ring`, `uectl`, `plugin`, `protocol`, `build`.
+- The summary is imperative, lowercase, and has no trailing period.
+- A blank line separates the summary from the body. The body says why. Omit the body when the summary is the whole story.
+
+```
+feat(shm): split bulk so both sides can write
+
+The engine writes the high half. The tool keeps the low half.
+```
+
+Leave secrets out of the commit. Push only when asked.
