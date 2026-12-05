@@ -48,7 +48,8 @@ Process::~Process() {
 }
 
 // Start `args[0]` with the rest of `args`. Empty if the spawn fails.
-Process Process::Launch(const std::vector<std::string>& args) {
+// `own_group` puts the child in a new process group, so a terminal Ctrl-C reaches only the caller.
+Process Process::Launch(const std::vector<std::string>& args, bool own_group) {
 	if (args.empty()) {
 		return {};
 	}
@@ -69,7 +70,7 @@ Process Process::Launch(const std::vector<std::string>& args) {
 			nullptr,
 			nullptr,
 			TRUE,
-			0,
+			own_group ? CREATE_NEW_PROCESS_GROUP : 0,
 			nullptr,
 			nullptr,
 			&startup,

@@ -15,9 +15,25 @@ The library owns:
 - `Session::Request`: assigns the next id, pushes, and polls for the reply with that id under the reply budget.
 - `Session::Quit`: `QUIT`, its `ACK`, and the exit wait.
 - `Session::WaitExit`: the unbudgeted exit wait that `launch` uses.
+- `Session::Loop` and `Session::Finish`: the stepping loop and its stop reasons, below.
 - The destructor in Cleanup below.
 
 The polling, the budgets, the failure lines, and the cleanup in this file are the library's. A program under `demo/` gets the same lines from the same code.
+
+### Stopping a loop
+
+`Loop` calls the program's step for n = 1, 2, and so on. It stops for one of four reasons:
+
+| Reason | When | Then | Exit |
+|---|---|---|---|
+| count | `--count N` was given and N steps have run | `QUIT`, as in Commands | 0 |
+| signal | SIGINT or SIGTERM on POSIX, or a Ctrl-C, Ctrl-Break, or close event on Windows | `QUIT` | 0 |
+| child exit | a request saw the editor exit, for example after its window was closed | nothing is sent | 0 for status 0. Otherwise `editor exited <code>` and 1 |
+| failure | a step printed its failure line | nothing is sent | 1 |
+
+Without `--count` the loop runs until a signal or a child exit. A `QUIT` that fails or an editor that then exits nonzero prints the same lines as Commands and exits 1.
+
+The handler only sets a flag. `Loop` checks it before each step, so a step already sent is still answered first, and the loop then sends `QUIT`. A program asks for this with `Session::Start(opt, flags, true)`. That installs the handler before the launch and starts the editor in its own process group (`CREATE_NEW_PROCESS_GROUP` on Windows), so a terminal Ctrl-C reaches the tool and not the editor. `uectl` does not install the handler. Its editor stays in the terminal's group, and a Ctrl-C ends both.
 
 ## Arguments
 

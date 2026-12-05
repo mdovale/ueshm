@@ -42,6 +42,15 @@ Message Order(std::uint16_t type, const void* payload = nullptr, std::uint32_t s
 
 enum class Wait { Ok, Timeout, Exited };
 
+// What one step of Session::Loop reports. Failed means the step already printed its line.
+enum class Step { Next, Failed, Exited };
+
+// Why Session::Loop returned. Pass it to Session::Finish.
+enum class Stop { Count, Signal, Exited, Failed };
+
+// True once SIGINT, SIGTERM, or a Windows console event has arrived. The handler only sets this flag.
+bool StopRequested();
+
 // One region and one child. The tool creates the region; the plugin only opens it.
 class Session {
 public:
@@ -53,7 +62,32 @@ public:
 
 	// Create and publish the region with `flags`, launch the editor, and wait for ue_ready.
 	// False after printing the failure line. Every return from main after this runs the destructor.
-	bool Start(const SessionOptions& opt, std::uint32_t flags);
+	// `catch_stop` installs the stop handler and starts the child in its own process group,
+	// so a Ctrl-C reaches only the tool and the loop can still send QUIT.
+	bool Start(const SessionOptions& opt, std::uint32_t flags, bool catch_stop = false);
+
+	// Call `step(n)` for n = 1..count. A count of 0 runs until a stop request or the child exits.
+	// The stop flag is checked before each step, so a step in flight finishes first.
+	template <class Fn>
+	Stop Loop(std::uint32_t count, Fn step) {
+		for (std::uint64_t n = 1; count == 0 || n <= count; ++n) {
+			if (StopRequested()) {
+				return Stop::Signal;
+			}
+			const Step result = step(n);
+			if (result == Step::Failed) {
+				return Stop::Failed;
+			}
+			if (result == Step::Exited) {
+				return Stop::Exited;
+			}
+		}
+		return Stop::Count;
+	}
+
+	// main's exit code for `stop`. Count and Signal send QUIT. Exited is 0 only for status 0,
+	// otherwise it prints editor exited and returns 1. Failed is 1.
+	int Finish(Stop stop);
 
 	// Assign the next id to `msg`, push it, then poll for the reply with that id.
 	// Exited stores the child's status for ExitCode().

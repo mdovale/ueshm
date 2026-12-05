@@ -1,5 +1,6 @@
 #include "session.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -7,7 +8,52 @@
 #include <thread>
 #include <vector>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <signal.h>
+#endif
+
 namespace {
+
+// Set from a signal handler or the console handler thread. Lock-free, so the store is async-signal-safe.
+std::atomic<bool> StopFlag{false};
+static_assert(std::atomic<bool>::is_always_lock_free, "stop flag must be lock-free in a signal handler");
+
+#if defined(_WIN32)
+// Runs on a console thread. The flag is all it touches. The loop sends QUIT.
+BOOL WINAPI OnConsoleEvent(DWORD event) {
+	switch (event) {
+	case CTRL_C_EVENT:
+	case CTRL_BREAK_EVENT:
+	case CTRL_CLOSE_EVENT:
+		StopFlag.store(true);
+		return TRUE;
+	default:
+		return FALSE;
+	}
+}
+
+void InstallStopHandler() {
+	SetConsoleCtrlHandler(OnConsoleEvent, TRUE);
+}
+#else
+// The flag is all it touches. The loop sends QUIT.
+void OnSignal(int) {
+	StopFlag.store(true);
+}
+
+void InstallStopHandler() {
+	struct sigaction action;
+	std::memset(&action, 0, sizeof(action));
+	action.sa_handler = OnSignal;
+	sigemptyset(&action.sa_mask);
+	sigaction(SIGINT, &action, nullptr);
+	sigaction(SIGTERM, &action, nullptr);
+}
+#endif
 
 // First editor binary that exists under `root`, or an empty path.
 // The default is UnrealEditor, which keeps the log off the terminal. --cmd selects UnrealEditor-Cmd.
@@ -104,6 +150,11 @@ bool ParseSessionArgs(int argc, char** argv, int first, SessionOptions* opt) {
 	return !opt->engine.empty() && !opt->project.empty();
 }
 
+// True once SIGINT, SIGTERM, or a Windows console event has arrived. The handler only sets this flag.
+bool StopRequested() {
+	return StopFlag.load();
+}
+
 // Print `msg` to stderr and return 1.
 int Fail(const char* msg) {
 	std::fprintf(stderr, "%s\n", msg);
@@ -152,7 +203,9 @@ Wait Session::Poll(std::chrono::milliseconds limit, Pred pred) {
 
 // Create and publish the region with `flags`, launch the editor, and wait for ue_ready.
 // False after printing the failure line. Every return from main after this runs the destructor.
-bool Session::Start(const SessionOptions& opt, std::uint32_t flags) {
+// `catch_stop` installs the stop handler and starts the child in its own process group,
+// so a Ctrl-C reaches only the tool and the loop can still send QUIT.
+bool Session::Start(const SessionOptions& opt, std::uint32_t flags, bool catch_stop) {
 	const std::filesystem::path editor = EditorPath(opt.engine, opt.cmd);
 	if (editor.empty()) {
 		Fail("editor not found");
@@ -206,7 +259,11 @@ bool Session::Start(const SessionOptions& opt, std::uint32_t flags) {
 	}
 	launch.push_back("-ExecCmds=t.IdleWhenNotForeground 0");
 	launch.push_back("-ShmName=" + name_);
-	process_ = Process::Launch(launch);
+	// Before the child exists. A stop that arrives during the ready wait is seen by the first Loop check.
+	if (catch_stop) {
+		InstallStopHandler();
+	}
+	process_ = Process::Launch(launch, catch_stop);
 	if (!process_) {
 		Fail("launch failed");
 		return false;
@@ -264,6 +321,25 @@ int Session::Quit() {
 		return 1;
 	}
 	return 0;
+}
+
+// main's exit code for `stop`. Count and Signal send QUIT. Exited is 0 only for status 0,
+// otherwise it prints editor exited and returns 1. Failed is 1.
+int Session::Finish(Stop stop) {
+	switch (stop) {
+	case Stop::Count:
+	case Stop::Signal:
+		return Quit();
+	case Stop::Exited:
+		if (exit_code_ != 0) {
+			std::fprintf(stderr, "editor exited %d\n", exit_code_);
+			return 1;
+		}
+		return 0;
+	case Stop::Failed:
+		break;
+	}
+	return 1;
 }
 
 // Poll until the child exits, with no budget. 0 for status 0, otherwise prints editor exited and returns 1.

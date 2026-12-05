@@ -18,7 +18,8 @@ public:
 	~Process();
 
 	// Start `args[0]` with the rest of `args`. Empty if the spawn fails.
-	static Process Launch(const std::vector<std::string>& args);
+	// `own_group` puts the child in a new process group, so a terminal Ctrl-C reaches only the caller.
+	static Process Launch(const std::vector<std::string>& args, bool own_group = false);
 	// Block until exit. The status, or -1 if no child is owned.
 	int Wait();
 	// True once the process has exited. Leaves a running process alone.

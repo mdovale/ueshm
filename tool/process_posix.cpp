@@ -37,7 +37,8 @@ Process::~Process() {
 }
 
 // Start `args[0]` with the rest of `args`. Empty if the spawn fails.
-Process Process::Launch(const std::vector<std::string>& args) {
+// `own_group` puts the child in a new process group, so a terminal Ctrl-C reaches only the caller.
+Process Process::Launch(const std::vector<std::string>& args, bool own_group) {
 	if (args.empty()) {
 		return {};
 	}
@@ -48,8 +49,15 @@ Process Process::Launch(const std::vector<std::string>& args) {
 	}
 	argv.push_back(nullptr);
 
+	posix_spawnattr_t attr;
+	posix_spawnattr_init(&attr);
+	if (own_group) {
+		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+		posix_spawnattr_setpgroup(&attr, 0);
+	}
 	pid_t pid = 0;
-	const int rc = posix_spawn(&pid, args[0].c_str(), nullptr, nullptr, argv.data(), environ);
+	const int rc = posix_spawn(&pid, args[0].c_str(), nullptr, &attr, argv.data(), environ);
+	posix_spawnattr_destroy(&attr);
 	if (rc != 0) {
 		std::fprintf(stderr, "spawn %s: %s\n", args[0].c_str(), std::strerror(rc));
 		return {};
