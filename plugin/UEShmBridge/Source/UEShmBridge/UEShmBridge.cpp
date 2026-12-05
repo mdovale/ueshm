@@ -5,9 +5,12 @@
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
@@ -24,6 +27,34 @@
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogUEShmBridge, Log, All);
+
+// A focused game viewport hides the cursor, and permanent capture grabs the pointer on activate.
+// Show it and drop that capture once the controller, its local player, and the viewport widget exist.
+static bool ShowWindowCursor(UWorld* world)
+{
+	if (world == nullptr) {
+		return false;
+	}
+	APlayerController* controller = world->GetFirstPlayerController();
+	UGameViewportClient* viewport = world->GetGameViewport();
+	if (controller == nullptr || viewport == nullptr || !viewport->GetGameViewportWidget().IsValid()) {
+		return false;
+	}
+	// SetInputMode no-ops until the controller has a local player, and the capture would stay held.
+	if (Cast<ULocalPlayer>(controller->Player) == nullptr) {
+		return false;
+	}
+	controller->SetShowMouseCursor(true);
+	FInputModeGameAndUI mode;
+	mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	mode.SetHideCursorDuringCapture(false);
+	controller->SetInputMode(mode);
+	// SetInputMode leaves CaptureDuringMouseDown. The next focus would capture again.
+	viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+	viewport->SetMouseLockMode(EMouseLockMode::DoNotLock);
+	viewport->SetHideCursorDuringCapture(false);
+	return true;
+}
 
 class FUEShmBridgeModule : public IModuleInterface
 {
@@ -121,6 +152,14 @@ private:
 				UE_LOG(LogUEShmBridge, Display, TEXT("ueshm hud"));
 			}
 		}
+		// Headless has no pointer to show. A missing widget is tried again next tick.
+		if (!bCursor) {
+			if (!FApp::CanEverRender()) {
+				bCursor = true;
+			} else if (ShowWindowCursor(world)) {
+				bCursor = true;
+			}
+		}
 		if (!world || bSync) {
 			return true;
 		}
@@ -155,6 +194,7 @@ private:
 	bool bReady = false;
 	bool bHud = false;
 	bool bHudWaitLogged = false;
+	bool bCursor = false;
 	bool bIdlePinned = false;
 };
 
