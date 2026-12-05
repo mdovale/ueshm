@@ -9,7 +9,10 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/App.h"
+#include "UObject/Package.h"
 
 namespace {
 
@@ -38,6 +41,28 @@ double LastLoopSeconds = 0.0;
 
 UStaticMesh* CachedCube = nullptr;
 bool bCubeTried = false;
+UMaterialInterface* CachedUnlit = nullptr;
+bool bUnlitTried = false;
+UMaterialInstanceDynamic* SpawnColor = nullptr;
+
+// Engine material with an unlit shading model and a "Color" vector parameter.
+// Entry has no light and no sky, so a lit mesh in frame is black on black.
+UMaterialInterface* WindowUnlit() {
+	if (!FApp::CanEverRender()) {
+		return nullptr;
+	}
+	if (!bUnlitTried) {
+		bUnlitTried = true;
+		CachedUnlit = LoadObject<UMaterialInterface>(
+			nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+		if (CachedUnlit == nullptr) {
+			UE_LOG(LogTemp, Error, TEXT("ueshm unlit missing"));
+		} else {
+			CachedUnlit->AddToRoot();
+		}
+	}
+	return CachedUnlit;
+}
 
 // The engine cube, or null when this process cannot render or the asset is missing.
 // Headless does not call LoadObject. A second call returns the first result.
@@ -67,6 +92,9 @@ void FrameWindow(UWorld* world) {
 	const FVector where(-400.0, -600.0, 250.0);
 	const FVector at(200.0, 0.0, 0.0);
 	const FRotator look = (at - where).Rotation();
+	// The default pawn turns with the mouse. Without these a cursor over the window spins the view off the row.
+	controller->SetIgnoreLookInput(true);
+	controller->SetIgnoreMoveInput(true);
 	if (APawn* pawn = controller->GetPawn()) {
 		pawn->SetActorLocation(where);
 		pawn->SetActorRotation(look);
@@ -188,6 +216,7 @@ float LastStepDt() {
 // Loads the engine cube when this process can render. Headless returns without LoadObject.
 void WarmWindowMesh() {
 	WindowCube();
+	WindowUnlit();
 }
 
 // Move each spawned actor by `speed * dt` on X. A zero speed leaves them in place.
@@ -268,6 +297,13 @@ bool DispatchCommand(
 		FActorSpawnParameters params;
 		params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		UStaticMesh* cube = WindowCube();
+		if (cube != nullptr && SpawnColor == nullptr) {
+			if (UMaterialInterface* unlit = WindowUnlit()) {
+				SpawnColor = UMaterialInstanceDynamic::Create(unlit, GetTransientPackage());
+				SpawnColor->AddToRoot();
+				SpawnColor->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.9f, 0.9f, 0.9f, 1.f));
+			}
+		}
 		if (world) {
 			for (std::uint32_t i = 0; i < count; ++i) {
 				AStaticMeshActor* actor = world->SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator::ZeroRotator, params);
@@ -279,6 +315,9 @@ bool DispatchCommand(
 					mesh->SetMobility(EComponentMobility::Movable);
 					if (cube != nullptr) {
 						mesh->SetStaticMesh(cube);
+						if (SpawnColor != nullptr) {
+							mesh->SetMaterial(0, SpawnColor);
+						}
 					}
 				}
 				const double x = static_cast<double>(i) * static_cast<double>(request.spacing);

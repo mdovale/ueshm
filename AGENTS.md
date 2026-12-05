@@ -30,7 +30,7 @@ The owning doc has the bytes, the timeouts, and the formulas. These are the refu
 - Render rate is the wall clock between ticker callbacks. Sim rate is the last completed step. `docs/plugin.md` owns both formulas.
 - Do not install the sync clock from ini. `docs/plugin.md` owns how sync is selected and how `t.IdleWhenNotForeground` is pinned. That cvar is cheat.
 - The HUD stays the `AHUD` already in the plugin. No UMG, no widget asset, and no new module dependency. A headless spawn does not load a mesh.
-- The window does not show the cubes yet. `docs/plugin.md` records what was tried. Add a visual change only after a capture has shown it.
+- The window shows the cubes only because the view ignores mouse input and the mesh is unlit. `docs/plugin.md` records the capture. Add a visual change only after a capture has shown it.
 - Pass an absolute `.uproject` path. A relative one is resolved from `Engine/Binaries/<platform>/`.
 
 ## Code
