@@ -1,5 +1,5 @@
 ---
-name: onboard
+name: onboard-codebase
 description: >-
   Brief the reader on the ueshm layout, build, tests, and which doc owns
   which facts. Use when the user runs /onboard or asks to onboard or get
