@@ -32,7 +32,7 @@ After the region is created and `InitRegion` has returned, the child is:
 UnrealEditor-Cmd <project> <map> -game -nullrhi -unattended -nosplash -nopause -stdout -ExecCmds=t.IdleWhenNotForeground 0 -ShmName=<logical name>
 ```
 
-`--window` removes `-nullrhi` and `-unattended`, and leaves `-game`. Headless `demo` and headless `step` do not pass `--window`, and they keep both flags. A macOS `UnrealEditor-Cmd` window did not come forward with `-unattended` or without it. The app bundle is the launch that can become key.
+`--window` removes `-nullrhi` and `-unattended`, and leaves `-game`. It also passes `-windowed -ResX=1024 -ResY=768`. The engine default is windowed-fullscreen at the desktop size, so those three keep the client at 1024 by 768. Headless `demo` and headless `step` do not pass `--window`, and they keep both flags. A macOS `UnrealEditor-Cmd` window did not come forward with `-unattended` or without it. The app bundle is the launch that can become key.
 
 `-game` is required. The plugin becomes ready only for a Game or PIE world, and commandlets exit on their own. `-nullrhi` disables the renderer. `-stdout` puts the engine log on the tool's terminal. The logical name is the one just created. The editor path and the project path are absolute.
 

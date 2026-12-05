@@ -389,6 +389,12 @@ int main(int argc, char** argv) {
 		launch.push_back("-nullrhi");
 		// Headless keeps this. A windowed Cmd launch with it never came forward.
 		launch.push_back("-unattended");
+	} else {
+		// The game default is windowed-fullscreen at the desktop size.
+		// These three keep the client at 1024 by 768.
+		launch.push_back("-windowed");
+		launch.push_back("-ResX=1024");
+		launch.push_back("-ResY=768");
 	}
 	launch.push_back("-nosplash");
 	launch.push_back("-nopause");
