@@ -142,6 +142,23 @@ step <frame> dt <dt> sim <seconds>
 
 `dt` has one decimal and `sim` three. It sends no `SPAWN`, so nothing moves. The HUD's `sim_time` line follows the printed `sim`. It stops by the rules in Stopping a loop. Failure lines are `step failed`, `step frame`, `step speed`, and `step sim`.
 
+`demo_meshes` sets sync and always launches with `--window`. `dt` is fixed at 1/30. The tool owns the scene and writes it as an entity table. The layout is `docs/protocol.md`. It never writes byte 0, so every ack's `speed` is 0.
+
+| Id | Shape | Motion |
+|---|---|---|
+| 1 | cube, red | on X at 120 cm/s along y = -250, turning back at x = ±300 |
+| 2 | cylinder, blue | at the origin, 90 degrees per second in yaw |
+| 3 | sphere, green | orbits the origin at radius 350, z = 100, 0.6 rad/s |
+| 100 + k | cone, yellow | added at step 120k, at radius 200 and z = 150, removed at step 120(k+1) |
+
+The camera orbits the origin at radius 900 and height 400, one revolution a minute, aimed at the origin, with `camera_valid` set. Each step integrates the scene, writes the records and then the prefix, and sends `STEP`. The reply must be `STEP_ACK` whose `frame` is the step index. After each step it prints:
+
+```
+entities <n> step <frame>
+```
+
+`n` is 3 until step 120 and 4 from then on. With `--count`, after the last step it sends `QUERY`. `DONE.bytes` must be `4 + n * 64`. The count must be `n`, and each record, in id order, must match the last table's `id`, `shape`, and `rgba`, with each position within 0.01 cm and each rotation within 0.01 degrees after both are wrapped into (-180, 180]. It prints `queried <n>`, then sends `QUIT`. A run stopped by a signal or by the editor exiting does not query. Failure lines are `step failed`, `step frame`, `query failed`, `query size`, `query count`, and `entity <id> at <x> <y> <z> rot <p> <y> <r>`.
+
 ## Cleanup
 
 The session owns the region and the child. If the process returns while the child is still alive, the destructor `SIGKILL`s it (TerminateProcess on Windows) and waits. It then release-stores `state = 2`. The region destructor unmaps and, on POSIX, unlinks the object. Windows drops the mapping when this last handle closes.

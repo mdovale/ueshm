@@ -45,6 +45,9 @@ target_link_libraries(demo_ping PRIVATE session)
 add_executable(demo_timestep demo/timestep.cpp)
 target_link_libraries(demo_timestep PRIVATE session)
 
+add_executable(demo_meshes demo/meshes.cpp)
+target_link_libraries(demo_meshes PRIVATE session)
+
 add_executable(shm_test tests/shm_test.cpp)
 target_link_libraries(shm_test PRIVATE shm process)
 

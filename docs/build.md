@@ -40,6 +40,7 @@ Targets:
 | `uectl` | `tool/main.cpp`, linked to `session` |
 | `demo_ping` | `demo/ping.cpp`, linked to `session` |
 | `demo_timestep` | `demo/timestep.cpp`, linked to `session` |
+| `demo_meshes` | `demo/meshes.cpp`, linked to `session` |
 | `shm_test` | `tests/shm_test.cpp` |
 | `ring_test` | `tests/ring_test.cpp`, linked to `Threads` |
 
