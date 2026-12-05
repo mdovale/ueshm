@@ -75,9 +75,11 @@ The programs under `demo/` link the same session library:
 
 ```
 ./build/demo_ping --engine "<UE>" --project "<abs>/project/ueshm.uproject"
+./build/demo_timestep --engine "<UE>" --project "<abs>/project/ueshm.uproject"
+./build/demo_timestep --count 10 --engine "<UE>" --project "<abs>/project/ueshm.uproject"
 ```
 
-`demo_ping` prints the same `pong` line as `uectl ping`. Each program's flags and lines are in `docs/tool.md`.
+`demo_ping` prints the same `pong` line as `uectl ping`. `demo_timestep` opens a window and prints `step <frame> dt <dt> sim <seconds>` per step until Ctrl-C, or for `--count` steps. Either stop sends `QUIT` and exits 0. Each program's flags and lines are in `docs/tool.md`.
 
 `--map` defaults to `/Engine/Maps/Entry`. `demo` prints `spawned 1000` and exits 0. `step --dt 0.1 --count 10` prints `stepped 10` and exits 0. `step` with `--window` prints the same line; the window shows a HUD whose frame line reaches 10. The cubes do not show yet; `docs/plugin.md` has what was seen. `ping` prints `pong <nonce>`. `exec` prints `ok 1`. `launch` prints the shared-memory name and waits until the process exits. The engine log contains `ueshm ready`.
 

@@ -134,6 +134,14 @@ Each file under `demo/` is one `main` over the session library. None adds an ord
 
 `demo_ping` is headless. It sends `PING` with the nonce `uectl ping` uses, `0x55aa55aa55aa55aa`, requires `PONG` with that nonce and an 8-byte payload, prints `pong <hex>`, and sends `QUIT`. It refuses `--count`. Its failure lines are the ones `ping` uses.
 
+`demo_timestep` sets sync and always launches with `--window`. Passing `--window` changes nothing. Each step writes `100.f` at tool-half byte 0, then sends `STEP`. `dt` walks 0.1, 0.2, and so on up to 1.0, then starts again at 0.1. Each reply must be `STEP_ACK` whose `frame` is the step index, whose `speed` is `100.f`, and whose `sim_time` equals the tool's own sum of the `dt` it sent. After each step it prints:
+
+```
+step <frame> dt <dt> sim <seconds>
+```
+
+`dt` has one decimal and `sim` three. It sends no `SPAWN`, so nothing moves. The HUD's `sim_time` line follows the printed `sim`. It stops by the rules in Stopping a loop. Failure lines are `step failed`, `step frame`, `step speed`, and `step sim`.
+
 ## Cleanup
 
 The session owns the region and the child. If the process returns while the child is still alive, the destructor `SIGKILL`s it (TerminateProcess on Windows) and waits. It then release-stores `state = 2`. The region destructor unmaps and, on POSIX, unlinks the object. Windows drops the mapping when this last handle closes.
