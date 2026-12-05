@@ -4,6 +4,21 @@
 
 The binary is `./build/uectl`, or `build\Release\uectl.exe` on Windows.
 
+## Session library
+
+`tool/session.h` and `tool/session.cpp` are the `session` library. `uectl` links it, and so does every program under `demo/`. `tool/main.cpp` is only the CLI for `launch`, `ping`, `exec`, `demo`, and `step`.
+
+The library owns:
+
+- `TakeSessionArg` and `ParseSessionArgs`: `--engine`, `--project`, `--map`, `--window`, `--cmd`, and `--count`. The rules are in Arguments below. `uectl` passes its own flags (`--sync`, `--dt`, the `exec` words) through `TakeSessionArg` and parses the rest itself.
+- `Session::Start`: the editor path, the absolute project path, region create, `InitRegion` with the caller's `flags`, the launch line, and the ready wait. It prints the failure line and returns false.
+- `Session::Request`: assigns the next id, pushes, and polls for the reply with that id under the reply budget.
+- `Session::Quit`: `QUIT`, its `ACK`, and the exit wait.
+- `Session::WaitExit`: the unbudgeted exit wait that `launch` uses.
+- The destructor in Cleanup below.
+
+The polling, the budgets, the failure lines, and the cleanup in this file are the library's. A program under `demo/` gets the same lines from the same code.
+
 ## Arguments
 
 ```

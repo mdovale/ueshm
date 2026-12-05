@@ -36,7 +36,8 @@ Targets:
 |---|---|
 | `shm` | `common/shm_posix.cpp` or `common/shm_win.cpp` |
 | `process` | `tool/process_posix.cpp` or `tool/process_win.cpp` |
-| `uectl` | `tool/main.cpp`, linked to `shm` and `process` |
+| `session` | `tool/session.cpp`, linked to `shm` and `process` |
+| `uectl` | `tool/main.cpp`, linked to `session` |
 | `shm_test` | `tests/shm_test.cpp` |
 | `ring_test` | `tests/ring_test.cpp`, linked to `Threads` |
 
