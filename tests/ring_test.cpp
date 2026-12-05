@@ -167,6 +167,47 @@ int TestEmpty() {
 		return Fail("step ack payload");
 	}
 
+	// The table sits past the speed, and the largest one fits both halves of the default region.
+	if (sizeof(TablePrefix) != 64 || sizeof(Entity) != 64 || offsetof(Entity, rgba) != 44 ||
+		offsetof(TablePrefix, camera_valid) != 32 || TableBytes(kMaxEntities) > header->tool_bulk_bytes ||
+		QueryBytes(kMaxEntities) > header->ue_bulk_bytes) {
+		return Fail("table layout");
+	}
+	unsigned char* tool_half = bytes + header->tool_bulk_off;
+	if (CheckTable(tool_half, header->tool_bulk_bytes) != TableState::Speed) {
+		return Fail("zero magic is not the speed path");
+	}
+	TablePrefix prefix;
+	std::memset(&prefix, 0, sizeof(prefix));
+	prefix.magic = kTableMagic;
+	prefix.count = 2;
+	Entity entities[2];
+	std::memset(entities, 0, sizeof(entities));
+	entities[0].id = 1;
+	entities[0].shape = kShapeCube;
+	entities[1].id = 2;
+	entities[1].shape = kShapeCone;
+	std::memcpy(tool_half + kTableOff, &prefix, sizeof(prefix));
+	std::memcpy(tool_half + kTableOff + sizeof(prefix), entities, sizeof(entities));
+	std::memcpy(&still, tool_half, sizeof(still));
+	if (still != speed || CheckTable(tool_half, header->tool_bulk_bytes) != TableState::Live) {
+		return Fail("live table");
+	}
+	entities[1].shape = kShapeCount;
+	std::memcpy(tool_half + kTableOff + sizeof(prefix), entities, sizeof(entities));
+	if (CheckTable(tool_half, header->tool_bulk_bytes) != TableState::Bad) {
+		return Fail("unknown shape");
+	}
+	prefix.count = kMaxEntities + 1;
+	std::memcpy(tool_half + kTableOff, &prefix, sizeof(prefix));
+	if (CheckTable(tool_half, header->tool_bulk_bytes) != TableState::Bad) {
+		return Fail("table count");
+	}
+	if (!PushPayload(ring, kQuery, 8, nullptr, 0) || !PopMessage(ring, &msg) || msg.type != kQuery ||
+		msg.id != 8 || msg.size != 0) {
+		return Fail("query record");
+	}
+
 	if (!InitRegion(region.bytes, kDefaultBytes, kFlagSync)) {
 		return Fail("sync init");
 	}

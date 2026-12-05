@@ -41,6 +41,9 @@ constexpr std::uint16_t kQuit = 5;
 // Request type. Payload is one f32 dt in seconds. Dispatched only when sync is set.
 // A free-running drain falls through to ERR. dt <= 0 or dt > 1 is ERR and does not tick.
 constexpr std::uint16_t kStep = 6;
+// Request type. Payload is empty. The engine writes u32 count and the snapshot's Entity records
+// at ue_bulk_off, then DONE. A non-empty payload or a snapshot that does not fit is ERR.
+constexpr std::uint16_t kQuery = 7;
 // Reply type, above the request range. Payload is the nonce from the PING it answers.
 constexpr std::uint16_t kPong = 101;
 // Reply type, above the request range. Payload is one u32, except QUIT, which sends none.
@@ -116,6 +119,96 @@ static_assert(kBulkOff == 131712, "bulk_off");
 static_assert(kFlagSync == 1u, "sync bit");
 static_assert(kStep > kQuit && kStep < kPong, "step between request and reply");
 static_assert(kStepAck > kErr, "step ack in the reply range");
+static_assert(kQuery > kStep && kQuery < kPong, "query in the request range");
+
+// ASCII "UENT" at kTableOff. Any other value, 0 included, leaves a STEP on the speed path.
+constexpr std::uint32_t kTableMagic = 0x544E4555;
+// Tool-half offset of the table prefix. Bytes 0..3 stay the legacy f32 speed, so the two never share a byte.
+constexpr std::uint32_t kTableOff = 64;
+// Largest table one STEP may carry. Bounds the engine's spawn work per step and keeps a QUERY
+// far inside the engine half. A larger count is ERR and does not tick.
+constexpr std::uint32_t kMaxEntities = 4096;
+
+// Entity shapes. Each names one /Engine/BasicShapes mesh. A value of kShapeCount or more is ERR.
+constexpr std::uint32_t kShapeCube = 0;
+constexpr std::uint32_t kShapeSphere = 1;
+constexpr std::uint32_t kShapeCylinder = 2;
+constexpr std::uint32_t kShapeCone = 3;
+constexpr std::uint32_t kShapeCount = 4;
+
+// At tool_bulk_off + kTableOff. The Entity records follow it directly.
+struct TablePrefix {
+	std::uint32_t magic;
+	std::uint32_t count;
+	float camera_position[3];
+	float camera_target[3];
+	std::uint32_t camera_valid;
+	unsigned char pad[28];
+};
+
+// One pose the tool owns. Centimeters, degrees (pitch, yaw, roll), centimeters per second.
+// rgba is 0xRRGGBBAA in sRGB. The engine applies position and rotation; it does not integrate velocity.
+struct Entity {
+	std::uint32_t id;
+	std::uint32_t shape;
+	float position[3];
+	float rotation[3];
+	float velocity[3];
+	std::uint32_t rgba;
+	unsigned char pad[16];
+};
+
+static_assert(sizeof(TablePrefix) == 64, "table prefix");
+static_assert(offsetof(TablePrefix, count) == 4, "table count");
+static_assert(offsetof(TablePrefix, camera_position) == 8, "camera position");
+static_assert(offsetof(TablePrefix, camera_target) == 20, "camera target");
+static_assert(offsetof(TablePrefix, camera_valid) == 32, "camera valid");
+static_assert(offsetof(TablePrefix, pad) == 36, "table pad");
+static_assert(sizeof(Entity) == 64, "entity");
+static_assert(offsetof(Entity, shape) == 4, "entity shape");
+static_assert(offsetof(Entity, position) == 8, "entity position");
+static_assert(offsetof(Entity, rotation) == 20, "entity rotation");
+static_assert(offsetof(Entity, velocity) == 32, "entity velocity");
+static_assert(offsetof(Entity, rgba) == 44, "entity rgba");
+static_assert(offsetof(Entity, pad) == 48, "entity pad");
+static_assert(kTableOff >= sizeof(float), "table clear of the speed");
+
+// Tool-half bytes a table of `count` records spans, from the start of the half.
+inline std::uint64_t TableBytes(std::uint32_t count) {
+	return kTableOff + sizeof(TablePrefix) + static_cast<std::uint64_t>(count) * sizeof(Entity);
+}
+
+// Engine-half bytes a QUERY of `count` records writes: u32 count, then the records.
+inline std::uint64_t QueryBytes(std::uint32_t count) {
+	return sizeof(std::uint32_t) + static_cast<std::uint64_t>(count) * sizeof(Entity);
+}
+
+enum class TableState { Speed, Live, Bad };
+
+// Speed unless the magic is kTableMagic. Bad when the count passes kMaxEntities or the half,
+// or a record names an unknown shape. `tool_half` is tool_bulk_off; `bytes` is tool_bulk_bytes.
+inline TableState CheckTable(const unsigned char* tool_half, std::uint32_t bytes) {
+	if (tool_half == nullptr || bytes < kTableOff + sizeof(TablePrefix)) {
+		return TableState::Speed;
+	}
+	TablePrefix prefix;
+	std::memcpy(&prefix, tool_half + kTableOff, sizeof(prefix));
+	if (prefix.magic != kTableMagic) {
+		return TableState::Speed;
+	}
+	if (prefix.count > kMaxEntities || TableBytes(prefix.count) > bytes) {
+		return TableState::Bad;
+	}
+	const unsigned char* cursor = tool_half + kTableOff + sizeof(TablePrefix);
+	for (std::uint32_t i = 0; i < prefix.count; ++i) {
+		Entity entity;
+		std::memcpy(&entity, cursor + static_cast<std::size_t>(i) * sizeof(Entity), sizeof(entity));
+		if (entity.shape >= kShapeCount) {
+			return TableState::Bad;
+		}
+	}
+	return TableState::Live;
+}
 
 struct Prefix {
 	std::uint32_t size;

@@ -115,7 +115,7 @@ It prints `spawned 1000`. The position check is the acceptance test for the bulk
 `step` sets sync and is the command that exercises it. Acceptance values are `--dt 0.1 --count 10`. After `ue_ready` it:
 
 1. `SPAWN` with count 1000 and spacing 100. `spawned` must be 1000.
-2. Writes `100.f` at the first four bytes of the tool half.
+2. Writes `100.f` at the first four bytes of the tool half. It never writes the table at byte 64, so every step stays on the speed path.
 3. Sends `--count` steps of `--dt`. Each reply must be `STEP_ACK` whose `frame` is the step index starting at 1, whose `speed` is `100.f`, and whose `frame` matches the header. `dt <= 0` or `dt > 1` comes back as `ERR` and the tool prints `step failed`.
 4. `DUMP`. The byte count and the actor count match `demo`. With `want = i * 100 + count * speed * dt` computed in double, actor `i` must satisfy `|x - want| <= 0.01 + |want| * FLT_EPSILON` and `y == z == 0`. The second term covers the `f32` rounding `DUMP` applies. Above 2^18 cm, half an `f32` step is already larger than 0.01.
 5. Prints `stepped <count>`, then `QUIT`.

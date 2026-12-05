@@ -2,7 +2,7 @@
 
 This file owns the shared-memory layout: header, rings, records, orders, bulk, and fences. Other docs point here instead of restating it.
 
-The binary speaks version 2. Bulk is split into a tool half and an engine half. `STEP` is dispatched only when sync is set.
+The binary speaks version 2. Bulk is split into a tool half and an engine half. `STEP` is dispatched only when sync is set. The tool half carries either the legacy speed or an entity table, and `QUERY` reads the engine's snapshot of that table back.
 
 Both sides compile the same `common/protocol.h` and `common/ring.h`. Shared structs use fixed-width integers, explicit alignment, and little-endian stores. They contain no pointers, no STL, and no exceptions. `static_assert` pins `sizeof` and `offsetof` on both builds.
 
@@ -102,6 +102,7 @@ Local `Message` objects are not stored in the region. Only the encoded bytes are
 | `DUMP` | 4 | empty | `DONE` (103) plus `u32 bytes` |
 | `QUIT` | 5 | empty | `ACK` with no payload |
 | `STEP` | 6 | `f32 dt` seconds | `STEP_ACK` (105) plus `u32 frame`, `f32 speed`, `f64 sim_time`, or `ERR` |
+| `QUERY` | 7 | empty | `DONE` plus `u32 bytes` |
 
 Anything else, including a known type with the wrong payload size, is `ERR` (104). The payload is a `u32` holding the request's type. The id is the request's id.
 
@@ -113,19 +114,54 @@ Anything else, including a known type with the wrong payload size, is `ERR` (104
 
 `QUIT` pushes `ACK`, then calls `FPlatformMisc::RequestExit(false)`. The handler returns after that, and the drain stops for the rest of that batch.
 
-`STEP` is dispatched only when sync is set. A free-running drain pushes `ERR` and does not tick. Request type 6 stays above the other request values and below the reply range. Reply type 105 stays above `ERR`. The payload is one `f32` `dt` in seconds. `dt <= 0` or `dt > 1` is `ERR`, and the world does not tick for that record. An accepted `STEP` is the last record consumed in that batch. Records after it stay on the ring until the next loop.
+`STEP` is dispatched only when sync is set. A free-running drain pushes `ERR` and does not tick. Request types 6 and 7 stay above the other request values and below the reply range. Reply type 105 stays above `ERR`. The payload is one `f32` `dt` in seconds. `dt <= 0` or `dt > 1` is `ERR`, and the world does not tick for that record. A live table that fails the checks in Tool half is also `ERR` and does not tick. The drain checks the table when it pops `STEP`. The end-of-frame callback applies it. An accepted `STEP` is the last record consumed in that batch. Records after it stay on the ring until the next loop.
 
 `STEP_ACK` payload is 16 bytes: `u32 frame` at 0, `f32 speed` at 4, then `f64 sim_time` at 8. `frame` is the completed-step count just release-stored in the header. `speed` is the `f32` read from the first four bytes of the tool half. `sim_time` is the sum, in seconds, of the `dt` of every accepted `STEP` this session, this one included. A rejected `STEP` adds nothing. The ack is pushed from the end-of-frame callback, after the world tick and after the actors have moved, not from the drain that popped `STEP`. Every other reply is pushed from its handler, immediately. Do not publish `frame` when `STEP` is merely popped. That would make the counter visible before the tick has moved the actors.
 
 An accepted `STEP` sets `FApp`'s delta to `dt` and advances current time by that same `dt`. The sync clock returns before the world tick, so the engine does not replace that delta.
 
+`QUERY` has an empty payload. The engine writes `u32 count` at `ue_bulk_off`, then `count` Entity records starting 4 bytes later, sorted by ascending `id`, then pushes `DONE` with `bytes = 4 + count * 64`. `position` and `rotation` are read back from each snapshot actor. The engine stores the rotation as a quaternion, so a yaw outside (-180, 180] comes back wrapped into it. `id`, `shape`, `velocity`, and `rgba` are the values of the record that last posed the actor. `pad` is zero. A snapshot that does not fit in `ue_bulk_bytes` gets `ERR` and does not write. With no live table yet, `count` is 0. `DUMP` stays the `SPAWN` position blob. `SPAWN` and the snapshot are separate actor sets, and neither order touches the other's actors.
+
+## Tool half
+
+Two layouts share the tool half. Byte 0 is always the legacy `f32 speed`. At byte 64 is the table prefix, and its Entity records follow it from byte 128.
+
+Prefix, 64 bytes:
+
+| Offset | Field | Type | Meaning |
+|---|---|---|---|
+| 0 | `magic` | `u32` | `0x544E4555` (`UENT`) for a live table. Any other value, 0 included, is the speed path |
+| 4 | `count` | `u32` | Entity records that follow |
+| 8 | `camera_position` | `f32[3]` | centimeters |
+| 20 | `camera_target` | `f32[3]` | centimeters |
+| 32 | `camera_valid` | `u32` | nonzero places the pawn at `camera_position`, aimed at `camera_target` |
+| 36 | `pad` | 28 bytes | zero |
+
+Entity, 64 bytes:
+
+| Offset | Field | Type | Meaning |
+|---|---|---|---|
+| 0 | `id` | `u32` | the tool's name for this actor |
+| 4 | `shape` | `u32` | 0 cube, 1 sphere, 2 cylinder, 3 cone |
+| 8 | `position` | `f32[3]` | centimeters |
+| 20 | `rotation` | `f32[3]` | degrees, in `FRotator` order: pitch, yaw, roll |
+| 32 | `velocity` | `f32[3]` | centimeters per second. The tool integrates it. The engine does not |
+| 44 | `rgba` | `u32` | `0xRRGGBBAA`, sRGB |
+| 48 | `pad` | 16 bytes | zero |
+
+A `STEP` with magic not equal to `UENT` is the speed path: the `SPAWN` actors move by `speed * dt` on X. A `STEP` with a live magic applies the table and does not integrate speed. `STEP_ACK.speed` is still the `f32` at byte 0 either way.
+
+A live table is `ERR` for that `STEP`, with no tick, when `count` is above 4096, when `128 + count * 64` passes `tool_bulk_bytes`, or when any record's `shape` is 4 or more. The cap bounds the engine's spawn work for one step. The largest table is 262272 bytes, and its `QUERY` is 262148, both far inside the default halves.
+
+Applying the table reconciles by `id`. An id with no actor gets one. An actor whose id is not in this table is destroyed. Every listed actor takes that record's shape, location, and rotation. Ids should be unique. A repeated id names the same actor, and its later record wins. `uectl step` never writes byte 64, so its steps stay on the speed path.
+
 ## Bulk
 
 `bulk_off` and `bulk_bytes` name the whole span. The halves are a split of that span, not a third region. The tool is the only writer of `[tool_bulk_off, tool_bulk_off + tool_bulk_bytes)`. The engine is the only writer of the engine half. Either side may read either half. No byte has two writers. There is no lock, seqlock, or generation counter.
 
-The tool reads the engine half only after the matching reply. The plugin finishes the `memcpy`, stores `last_rsp_*`, then release-stores the reply ring's `head`. The tool acquire-loads that `head` before it reads the engine half. The engine reads the tool half while applying an accepted `STEP`, on the end-of-frame callback. The tool writes those bytes before it pushes `STEP`. The command ring's release/acquire is that fence.
+The tool reads the engine half only after the matching reply. The plugin finishes the `memcpy`, stores `last_rsp_*`, then release-stores the reply ring's `head`. The tool acquire-loads that `head` before it reads the engine half. The engine reads the tool half when it pops a `STEP`, to check the table, and again while applying that `STEP` on the end-of-frame callback. The tool writes the speed, the prefix, and the records before it pushes `STEP`, and does not write them again until the matching reply. The command ring's release/acquire is that fence.
 
-`last_cmd_*` and `last_rsp_*` are a mirror. They are not a fence. The reply ring is the fence for engine-half bytes. `frame`'s release store is the fence for the completed-step count. `DUMP` is still what publishes positions into the engine half.
+`last_cmd_*` and `last_rsp_*` are a mirror. They are not a fence. The reply ring is the fence for engine-half bytes. `frame`'s release store is the fence for the completed-step count. `DUMP` and `QUERY` are what publish poses into the engine half.
 
 ## Fences
 

@@ -23,6 +23,8 @@ FString CommandLabel(std::uint16_t type) {
 		return TEXT("quit");
 	case kStep:
 		return TEXT("step");
+	case kQuery:
+		return TEXT("query");
 	default:
 		return FString::Printf(TEXT("%u"), static_cast<unsigned>(type));
 	}

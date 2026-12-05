@@ -39,8 +39,8 @@ int RenderCount = 0;
 double RenderSum = 0.0;
 double LastLoopSeconds = 0.0;
 
-UStaticMesh* CachedCube = nullptr;
-bool bCubeTried = false;
+UStaticMesh* CachedShapes[kShapeCount]{};
+bool bShapeTried[kShapeCount]{};
 UMaterialInterface* CachedUnlit = nullptr;
 bool bUnlitTried = false;
 UMaterialInstanceDynamic* SpawnColor = nullptr;
@@ -64,24 +64,37 @@ UMaterialInterface* WindowUnlit() {
 	return CachedUnlit;
 }
 
-// The engine cube, or null when this process cannot render or the asset is missing.
-// Headless does not call LoadObject. A second call returns the first result.
-UStaticMesh* WindowCube() {
-	if (!FApp::CanEverRender()) {
+// The /Engine/BasicShapes mesh for `shape`, or null when this process cannot render, the shape is
+// unknown, or the asset is missing. Headless does not call LoadObject. Each shape loads once.
+UStaticMesh* ShapeMesh(std::uint32_t shape) {
+	if (!FApp::CanEverRender() || shape >= kShapeCount) {
 		return nullptr;
 	}
-	if (!bCubeTried) {
-		bCubeTried = true;
-		CachedCube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-		if (CachedCube == nullptr) {
-			UE_LOG(LogTemp, Error, TEXT("ueshm cube missing"));
+	static const TCHAR* const kPaths[kShapeCount] = {
+		TEXT("/Engine/BasicShapes/Cube.Cube"),
+		TEXT("/Engine/BasicShapes/Sphere.Sphere"),
+		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),
+		TEXT("/Engine/BasicShapes/Cone.Cone"),
+	};
+	if (!bShapeTried[shape]) {
+		bShapeTried[shape] = true;
+		CachedShapes[shape] = LoadObject<UStaticMesh>(nullptr, kPaths[shape]);
+		if (CachedShapes[shape] == nullptr) {
+			UE_LOG(LogTemp, Error, TEXT("ueshm mesh missing %s"), kPaths[shape]);
+		} else {
+			CachedShapes[shape]->AddToRoot();
 		}
 	}
-	return CachedCube;
+	return CachedShapes[shape];
 }
 
-// Park the pawn off the row once. Actor 0's cube is centered on the origin and fills the default eye point.
-void FrameWindow(UWorld* world) {
+// The engine cube SPAWN uses. Null under the same rules as ShapeMesh.
+UStaticMesh* WindowCube() {
+	return ShapeMesh(kShapeCube);
+}
+
+// Put the pawn at `where`, aimed at `at`. Look and move input stay ignored afterwards.
+void PlaceView(UWorld* world, const FVector& where, const FVector& at) {
 	if (world == nullptr) {
 		return;
 	}
@@ -89,8 +102,6 @@ void FrameWindow(UWorld* world) {
 	if (controller == nullptr) {
 		return;
 	}
-	const FVector where(-400.0, -600.0, 250.0);
-	const FVector at(200.0, 0.0, 0.0);
 	const FRotator look = (at - where).Rotation();
 	// The default pawn turns with the mouse. Without these a cursor over the window spins the view off the row.
 	controller->SetIgnoreLookInput(true);
@@ -102,7 +113,110 @@ void FrameWindow(UWorld* world) {
 	controller->SetControlRotation(look);
 }
 
+// Park the pawn off the row once. Actor 0's cube is centered on the origin and fills the default eye point.
+void FrameWindow(UWorld* world) {
+	PlaceView(world, FVector(-400.0, -600.0, 250.0), FVector(200.0, 0.0, 0.0));
+}
+
+// One snapshot actor and the record that last posed it. QUERY reads the pose from the actor.
+struct TableEntry {
+	AStaticMeshActor* actor = nullptr;
+	UMaterialInstanceDynamic* color = nullptr;
+	Entity record{};
+};
+
+// Separate from Spawned. SPAWN does not touch these, and a table does not touch the SPAWN row.
+TMap<std::uint32_t, TableEntry> TableActors;
+
+// sRGB 0xRRGGBBAA to the linear color the unlit material takes.
+FLinearColor RgbaColor(std::uint32_t rgba) {
+	const FColor srgb(
+		static_cast<uint8>(rgba >> 24), static_cast<uint8>(rgba >> 16), static_cast<uint8>(rgba >> 8),
+		static_cast<uint8>(rgba));
+	return FLinearColor(srgb);
+}
+
+// Mesh and color for `entry` when the process can render. Headless leaves the component empty.
+void DressEntry(TableEntry& entry, const Entity& record, bool fresh) {
+	UStaticMeshComponent* mesh = entry.actor->GetStaticMeshComponent();
+	if (mesh == nullptr) {
+		return;
+	}
+	UStaticMesh* shape = ShapeMesh(record.shape);
+	if (shape == nullptr) {
+		return;
+	}
+	if (fresh || entry.record.shape != record.shape) {
+		mesh->SetStaticMesh(shape);
+	}
+	if (entry.color == nullptr) {
+		if (UMaterialInterface* unlit = WindowUnlit()) {
+			entry.color = UMaterialInstanceDynamic::Create(unlit, entry.actor);
+			entry.color->SetVectorParameterValue(TEXT("Color"), RgbaColor(record.rgba));
+		}
+	} else if (entry.record.rgba != record.rgba) {
+		entry.color->SetVectorParameterValue(TEXT("Color"), RgbaColor(record.rgba));
+	}
+	if (entry.color != nullptr) {
+		mesh->SetMaterial(0, entry.color);
+	}
+}
+
 }  // namespace
+
+// Reconcile the snapshot actors with the live table at `tool_half`, then place the pawn
+// when camera_valid is set. Call only for a STEP whose CheckTable was Live.
+void ApplyTable(UWorld* world, const unsigned char* tool_half) {
+	if (world == nullptr || tool_half == nullptr) {
+		return;
+	}
+	TablePrefix prefix;
+	std::memcpy(&prefix, tool_half + kTableOff, sizeof(prefix));
+	const unsigned char* cursor = tool_half + kTableOff + sizeof(TablePrefix);
+	TSet<std::uint32_t> seen;
+	seen.Reserve(static_cast<int32>(prefix.count));
+	FActorSpawnParameters params;
+	params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	for (std::uint32_t i = 0; i < prefix.count; ++i) {
+		Entity record;
+		std::memcpy(&record, cursor + static_cast<std::size_t>(i) * sizeof(Entity), sizeof(record));
+		seen.Add(record.id);
+		TableEntry& entry = TableActors.FindOrAdd(record.id);
+		bool fresh = false;
+		if (!IsValid(entry.actor)) {
+			entry = TableEntry();
+			entry.actor = world->SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator::ZeroRotator, params);
+			if (entry.actor == nullptr) {
+				TableActors.Remove(record.id);
+				continue;
+			}
+			// Movable before the pose. A static component ignores SetActorLocation.
+			if (UStaticMeshComponent* mesh = entry.actor->GetStaticMeshComponent()) {
+				mesh->SetMobility(EComponentMobility::Movable);
+			}
+			fresh = true;
+		}
+		DressEntry(entry, record, fresh);
+		entry.actor->SetActorLocationAndRotation(
+			FVector(record.position[0], record.position[1], record.position[2]),
+			FRotator(record.rotation[0], record.rotation[1], record.rotation[2]));
+		entry.record = record;
+	}
+	for (auto it = TableActors.CreateIterator(); it; ++it) {
+		if (!seen.Contains(it.Key())) {
+			if (IsValid(it.Value().actor)) {
+				it.Value().actor->Destroy();
+			}
+			it.RemoveCurrent();
+		}
+	}
+	if (prefix.camera_valid != 0) {
+		PlaceView(
+			world,
+			FVector(prefix.camera_position[0], prefix.camera_position[1], prefix.camera_position[2]),
+			FVector(prefix.camera_target[0], prefix.camera_target[1], prefix.camera_target[2]));
+	}
+}
 
 // First Game or PIE world, or null. Editor worlds do not count.
 UWorld* FindGameWorld() {
@@ -213,9 +327,11 @@ float LastStepDt() {
 	return bStepCompleted ? LastCompletedDt : 0.f;
 }
 
-// Loads the engine cube when this process can render. Headless returns without LoadObject.
+// Loads the four shapes and the unlit material when this process can render. Headless returns without LoadObject.
 void WarmWindowMesh() {
-	WindowCube();
+	for (std::uint32_t shape = 0; shape < kShapeCount; ++shape) {
+		ShapeMesh(shape);
+	}
 	WindowUnlit();
 }
 
@@ -247,7 +363,7 @@ Message Reply(const Message& command, std::uint16_t type) {
 }  // namespace
 
 // False after QUIT, once its ACK is on the reply ring.
-// DUMP writes positions at `bulk` before that reply. `bulk` is the engine half.
+// DUMP and QUERY write at `bulk` before their reply. `bulk` is the engine half.
 bool DispatchCommand(
 	const Message& command,
 	Ring& replies,
@@ -358,6 +474,46 @@ bool DispatchCommand(
 			out.size = sizeof(DonePayload);
 			DonePayload done;
 			done.bytes = nbytes;
+			std::memcpy(out.payload, &done, sizeof(done));
+			NoteCommand(command.type, command.id, "ok");
+			PublishReply(replies, out, header);
+			return true;
+		}
+	}
+
+	// The snapshot actors, by ascending id. The pose is read back from each actor, not from the table.
+	if (command.type == kQuery && command.size == 0 && bulk != nullptr) {
+		TArray<std::uint32_t> ids;
+		for (const auto& pair : TableActors) {
+			if (IsValid(pair.Value.actor)) {
+				ids.Add(pair.Key);
+			}
+		}
+		ids.Sort();
+		const std::uint32_t count = static_cast<std::uint32_t>(ids.Num());
+		const std::uint64_t nbytes = QueryBytes(count);
+		if (nbytes <= bulk_bytes) {
+			std::memcpy(bulk, &count, sizeof(count));
+			unsigned char* cursor = bulk + sizeof(count);
+			for (const std::uint32_t id : ids) {
+				const TableEntry& entry = TableActors[id];
+				Entity snap = entry.record;
+				const FVector loc = entry.actor->GetActorLocation();
+				const FRotator rot = entry.actor->GetActorRotation();
+				snap.position[0] = static_cast<float>(loc.X);
+				snap.position[1] = static_cast<float>(loc.Y);
+				snap.position[2] = static_cast<float>(loc.Z);
+				snap.rotation[0] = static_cast<float>(rot.Pitch);
+				snap.rotation[1] = static_cast<float>(rot.Yaw);
+				snap.rotation[2] = static_cast<float>(rot.Roll);
+				std::memset(snap.pad, 0, sizeof(snap.pad));
+				std::memcpy(cursor, &snap, sizeof(snap));
+				cursor += sizeof(snap);
+			}
+			Message out = Reply(command, kDone);
+			out.size = sizeof(DonePayload);
+			DonePayload done;
+			done.bytes = static_cast<std::uint32_t>(nbytes);
 			std::memcpy(out.payload, &done, sizeof(done));
 			NoteCommand(command.type, command.id, "ok");
 			PublishReply(replies, out, header);

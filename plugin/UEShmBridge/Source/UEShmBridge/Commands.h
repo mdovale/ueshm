@@ -8,7 +8,7 @@ class UWorld;
 UWorld* FindGameWorld();
 
 // False after QUIT, once its ACK is on the reply ring.
-// DUMP writes positions at `bulk` before that reply. `bulk` is the engine half.
+// DUMP and QUERY write at `bulk` before their reply. `bulk` is the engine half.
 bool DispatchCommand(
 	const Message& command,
 	Ring& replies,
@@ -57,5 +57,9 @@ float SimRate();
 // dt of the last completed STEP, or 0.
 float LastStepDt();
 
-// Loads the engine cube when this process can render. Headless returns without LoadObject.
+// Loads the four shapes and the unlit material when this process can render. Headless returns without LoadObject.
 void WarmWindowMesh();
+
+// Reconcile the snapshot actors with the live table at `tool_half`, then place the pawn
+// when camera_valid is set. Call only for a STEP whose CheckTable was Live.
+void ApplyTable(UWorld* world, const unsigned char* tool_half);

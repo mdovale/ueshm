@@ -29,6 +29,7 @@ private:
 
 	void* Base = nullptr;
 	bool bAckOwed = false;
+	bool bTableStep = false;
 	float StepDt = 0.f;
 	uint64 StepId = 0;
 	FDelegateHandle EndFrameHandle;

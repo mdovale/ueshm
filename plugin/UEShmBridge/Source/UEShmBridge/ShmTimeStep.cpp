@@ -107,9 +107,12 @@ bool UShmTimeStep::UpdateTimeStep(UEngine* /*InEngine*/) {
 			if (command.type == kStep) {
 				StepPayload request;
 				bool accepted = false;
+				// The tool wrote the table before this push. The command-ring acquire in Pop published it.
+				TableState table = TableState::Speed;
 				if (command.size == sizeof(request)) {
 					std::memcpy(&request, command.payload, sizeof(request));
-					accepted = StepDtAccepted(request.dt);
+					table = CheckTable(bytes + header->tool_bulk_off, header->tool_bulk_bytes);
+					accepted = StepDtAccepted(request.dt) && table != TableState::Bad;
 				}
 				if (!accepted) {
 					Message err;
@@ -125,6 +128,7 @@ bool UShmTimeStep::UpdateTimeStep(UEngine* /*InEngine*/) {
 				}
 				// The ack is owed, not published. OnEndFrame moves the actors first.
 				bAckOwed = true;
+				bTableStep = table == TableState::Live;
 				StepDt = request.dt;
 				StepId = command.id;
 				return DrainStop::Step;
@@ -181,7 +185,12 @@ void UShmTimeStep::OnEndFrame() {
 	if (header->tool_bulk_bytes >= sizeof(speed)) {
 		std::memcpy(&speed, bytes + header->tool_bulk_off, sizeof(speed));
 	}
-	IntegrateSpawned(speed, dt);
+	// A live table is the whole move for this step. The SPAWN row keeps its place.
+	if (bTableStep) {
+		ApplyTable(FindGameWorld(), bytes + header->tool_bulk_off);
+	} else {
+		IntegrateSpawned(speed, dt);
+	}
 	// After the move. The transcript word and the sim time are the completed step, not the pop.
 	NoteCompletedStep(dt);
 	NoteCommand(kStep, id, "frame");

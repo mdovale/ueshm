@@ -2,7 +2,7 @@
 
 `uectl` launches Unreal Engine 5.8 and drives it through one named shared-memory region. The engine side is the `UEShmBridge` plugin. Targets macOS, Windows, and Linux.
 
-The binary speaks protocol version 2. Bulk is split: the tool may write the low half, and `DUMP` writes the high half. `uectl step` and `--sync` set sync. `--window` drops `-nullrhi` and `-unattended` and shows the HUD. Headless runs keep both. `docs/protocol.md` owns the layout.
+The binary speaks protocol version 2. Bulk is split: the tool may write the low half, and `DUMP` and `QUERY` write the high half. `uectl step` and `--sync` set sync. `--window` drops `-nullrhi` and `-unattended` and shows the HUD. Headless runs keep both. `docs/protocol.md` owns the layout.
 
 ## Architecture
 
