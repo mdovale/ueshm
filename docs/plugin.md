@@ -68,13 +68,13 @@ A loop with no `STEP` sleeps in 2 ms slices for up to one 30 Hz period and reche
 
 `QUIT` pushes `ACK`, requests exit, and returns false without that idle pause.
 
-`OnEndFrame` runs only for a `STEP` consumed this loop. It reads the `f32` at the start of the tool half, moves each spawned actor on X by `speed * dt` with `SetActorLocation`, release-stores `frame`, and pushes `STEP_ACK`. A speed of 0 leaves the actors in place. Idle loops and free-running mode do not move them. `frame` is the completed-step count. It is not stored from `UpdateTimeStep`. The completed dt is what the HUD calls sim rate. A rejected `STEP` does not update it.
+`OnEndFrame` runs only for a `STEP` consumed this loop. It reads the `f32` at the start of the tool half, moves each spawned actor on X by `speed * dt` with `SetActorLocation`, adds `dt` to the module's sim time, release-stores `frame`, and pushes `STEP_ACK` with that sim time. A speed of 0 leaves the actors in place. Idle loops and free-running mode do not move them. `frame` is the completed-step count. It is not stored from `UpdateTimeStep`. The completed dt is what the HUD calls sim rate. A rejected `STEP` does not update it.
 
 ## HUD
 
 `AShmHud` is an `AHUD` in this module. No UMG module and no widget asset. `UEShmBridge.Build.cs` gains no dependency. `DrawHUD` runs on the game thread from `AHUD::PostRender`, which skips the call when the process cannot render. `-nullrhi` therefore draws nothing.
 
-The lines use `UCanvas` and `GEngine->GetSmallFont()`. In order: `state`, both heartbeats, `flags`, `frame`, `last_cmd_type`, `last_cmd_id`, `last_rsp_type`, `last_rsp_id`, the last completed `STEP` dt (`step_dt`), `render`, `sim`, then up to eight transcript lines. `frame` on screen is the last completed step. `DrawHUD` reads those fields. It does not pop a ring.
+The lines use `UCanvas` and `GEngine->GetSmallFont()`. In order: `state`, both heartbeats, `flags`, `frame`, `last_cmd_type`, `last_cmd_id`, `last_rsp_type`, `last_rsp_id`, the last completed `STEP` dt (`step_dt`), `render`, `sim`, `sim_time`, then up to eight transcript lines. `sim_time` is the value the last `STEP_ACK` carried, in seconds, with three decimals. `frame` on screen is the last completed step. `DrawHUD` reads those fields. It does not pop a ring.
 
 The transcript lives in the module. A popped ring record is gone. Each line is the command name, the id, and one of `ok`, `spawned`, `frame`, `err`. `PING`, a console `ACK` of 1, `DUMP`, and `QUIT` are `ok`. A console `ACK` of 0 is `err`. `SPAWN` is `spawned`. A completed `STEP` is `frame`, recorded from the end-of-frame callback after the actors move. A rejected `STEP` is `err`, recorded from the drain. The header mirror is the shared-memory state. The transcript is local context under it.
 

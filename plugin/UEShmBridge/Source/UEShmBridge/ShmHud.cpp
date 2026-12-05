@@ -74,6 +74,8 @@ void AShmHud::DrawHUD() {
 	// Separate labels. A 0-delta idle loop is not a sample of either rate.
 	line(FString::Printf(TEXT("render %.1f"), RenderRate()));
 	line(FString::Printf(TEXT("sim %.1f"), SimRate()));
+	// The value STEP_ACK carries. It moves only when a step completes.
+	line(FString::Printf(TEXT("sim_time %.3f"), SimTime()));
 
 	TranscriptLine notes[kTranscriptCap];
 	const int count = CopyTranscript(notes, kTranscriptCap);

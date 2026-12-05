@@ -39,8 +39,11 @@ int CopyTranscript(TranscriptLine* out, int cap);
 // Records one handled command. Keeps `kTranscriptCap`. `result` is ok, spawned, frame, or err.
 void NoteCommand(std::uint16_t type, std::uint64_t id, const char* result);
 
-// The dt of a STEP whose actors have already moved. Sim rate stays 0 until this runs.
+// The dt of a STEP whose actors have already moved. Sim rate and sim time stay 0 until this runs.
 void NoteCompletedStep(float dt);
+
+// Sum of every completed STEP's dt, in seconds. A rejected STEP adds nothing.
+double SimTime();
 
 // Samples the wall-clock time since the previous call. The first call only sets the start.
 void NoteRenderDelta();

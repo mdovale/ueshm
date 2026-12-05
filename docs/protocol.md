@@ -101,7 +101,7 @@ Local `Message` objects are not stored in the region. Only the encoded bytes are
 | `SPAWN` | 3 | `u32 count`, `f32 spacing` | `ACK` plus `u32 spawned` |
 | `DUMP` | 4 | empty | `DONE` (103) plus `u32 bytes` |
 | `QUIT` | 5 | empty | `ACK` with no payload |
-| `STEP` | 6 | `f32 dt` seconds | `STEP_ACK` (105), or `ERR` |
+| `STEP` | 6 | `f32 dt` seconds | `STEP_ACK` (105) plus `u32 frame`, `f32 speed`, `f64 sim_time`, or `ERR` |
 
 Anything else, including a known type with the wrong payload size, is `ERR` (104). The payload is a `u32` holding the request's type. The id is the request's id.
 
@@ -115,7 +115,7 @@ Anything else, including a known type with the wrong payload size, is `ERR` (104
 
 `STEP` is dispatched only when sync is set. A free-running drain pushes `ERR` and does not tick. Request type 6 stays above the other request values and below the reply range. Reply type 105 stays above `ERR`. The payload is one `f32` `dt` in seconds. `dt <= 0` or `dt > 1` is `ERR`, and the world does not tick for that record. An accepted `STEP` is the last record consumed in that batch. Records after it stay on the ring until the next loop.
 
-`STEP_ACK` payload is `u32 frame`, then `f32 speed`. `frame` is the completed-step count just release-stored in the header. `speed` is the `f32` read from the first four bytes of the tool half. The ack is pushed from the end-of-frame callback, after the world tick and after the actors have moved, not from the drain that popped `STEP`. Every other reply is pushed from its handler, immediately. Do not publish `frame` when `STEP` is merely popped. That would make the counter visible before the tick has moved the actors.
+`STEP_ACK` payload is 16 bytes: `u32 frame` at 0, `f32 speed` at 4, then `f64 sim_time` at 8. `frame` is the completed-step count just release-stored in the header. `speed` is the `f32` read from the first four bytes of the tool half. `sim_time` is the sum, in seconds, of the `dt` of every accepted `STEP` this session, this one included. A rejected `STEP` adds nothing. The ack is pushed from the end-of-frame callback, after the world tick and after the actors have moved, not from the drain that popped `STEP`. Every other reply is pushed from its handler, immediately. Do not publish `frame` when `STEP` is merely popped. That would make the counter visible before the tick has moved the actors.
 
 An accepted `STEP` sets `FApp`'s delta to `dt` and advances current time by that same `dt`. The sync clock returns before the world tick, so the engine does not replace that delta.
 

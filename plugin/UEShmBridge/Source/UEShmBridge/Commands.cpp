@@ -27,6 +27,7 @@ int TranscriptCount = 0;
 
 float LastCompletedDt = 0.f;
 bool bStepCompleted = false;
+double SimSeconds = 0.0;
 
 // Loop intervals kept for the render-rate average. About one second at the 30 Hz idle period, so the line follows a change.
 constexpr int kRenderSamples = 32;
@@ -131,10 +132,16 @@ void NoteCommand(std::uint16_t type, std::uint64_t id, const char* result) {
 	++TranscriptCount;
 }
 
-// The dt of a STEP whose actors have already moved. Sim rate stays 0 until this runs.
+// The dt of a STEP whose actors have already moved. Sim rate and sim time stay 0 until this runs.
 void NoteCompletedStep(float dt) {
 	LastCompletedDt = dt;
 	bStepCompleted = true;
+	SimSeconds += static_cast<double>(dt);
+}
+
+// Sum of every completed STEP's dt, in seconds. A rejected STEP adds nothing.
+double SimTime() {
+	return SimSeconds;
 }
 
 // Samples the wall-clock time since the previous call. The first call only sets the start.

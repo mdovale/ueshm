@@ -182,6 +182,9 @@ void UShmTimeStep::OnEndFrame() {
 		std::memcpy(&speed, bytes + header->tool_bulk_off, sizeof(speed));
 	}
 	IntegrateSpawned(speed, dt);
+	// After the move. The transcript word and the sim time are the completed step, not the pop.
+	NoteCompletedStep(dt);
+	NoteCommand(kStep, id, "frame");
 	// Publish the count only after the move. A reader that sees it is past this step.
 	const std::uint32_t frame = header->frame.load(std::memory_order_relaxed) + 1;
 	header->frame.store(frame, std::memory_order_release);
@@ -193,10 +196,8 @@ void UShmTimeStep::OnEndFrame() {
 	StepAckPayload body;
 	body.frame = frame;
 	body.speed = speed;
+	body.sim_time = SimTime();
 	std::memcpy(reply.payload, &body, sizeof(body));
-	// After the move. The transcript word is the completed step, not the pop.
-	NoteCompletedStep(dt);
-	NoteCommand(kStep, id, "frame");
 	Ring replies(bytes + header->rsp_off);
 	PublishReply(replies, reply, header);
 }

@@ -150,11 +150,21 @@ int TestEmpty() {
 	StepAckPayload ack;
 	ack.frame = 3;
 	ack.speed = 100.f;
+	ack.sim_time = 0.3;
 	std::memcpy(encoded.payload, &ack, sizeof(ack));
 	unsigned char wire[32];
-	// 16-byte prefix plus 8 bytes of payload is already a multiple of 8.
-	if (Encode(encoded, wire, sizeof(wire)) != 24) {
+	// 16-byte prefix plus 16 bytes of payload is already a multiple of 8.
+	if (Encode(encoded, wire, sizeof(wire)) != 32) {
 		return Fail("step ack size");
+	}
+	Message decoded;
+	StepAckPayload got_ack;
+	if (!Decode(wire, sizeof(wire), &decoded) || decoded.size != sizeof(got_ack)) {
+		return Fail("step ack decode");
+	}
+	std::memcpy(&got_ack, decoded.payload, sizeof(got_ack));
+	if (got_ack.frame != 3 || got_ack.speed != 100.f || got_ack.sim_time != 0.3) {
+		return Fail("step ack payload");
 	}
 
 	if (!InitRegion(region.bytes, kDefaultBytes, kFlagSync)) {

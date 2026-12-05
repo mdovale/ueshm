@@ -49,7 +49,7 @@ constexpr std::uint16_t kAck = 102;
 constexpr std::uint16_t kDone = 103;
 // Reply type, above the request range. Payload is the request type that failed, under the same id.
 constexpr std::uint16_t kErr = 104;
-// Reply type, above kErr. Payload is u32 frame, then f32 speed.
+// Reply type, above kErr. Payload is u32 frame, f32 speed, then f64 sim_time.
 // Pushed from the end-of-frame callback after that step's actors have moved.
 constexpr std::uint16_t kStepAck = 105;
 
@@ -148,9 +148,11 @@ struct SpawnPayload {
 struct StepPayload {
 	float dt;
 };
+// sim_time is the sum of every accepted dt, this step included. It sits on an 8-byte boundary.
 struct StepAckPayload {
 	std::uint32_t frame;
 	float speed;
+	double sim_time;
 };
 
 static_assert(sizeof(PingPayload) == 8, "ping");
@@ -160,8 +162,9 @@ static_assert(sizeof(ErrPayload) == 4, "err");
 static_assert(sizeof(SpawnPayload) == 8, "spawn");
 static_assert(offsetof(SpawnPayload, spacing) == 4, "spacing");
 static_assert(sizeof(StepPayload) == 4, "step");
-static_assert(sizeof(StepAckPayload) == 8, "step ack");
+static_assert(sizeof(StepAckPayload) == 16, "step ack");
 static_assert(offsetof(StepAckPayload, speed) == 4, "step speed");
+static_assert(offsetof(StepAckPayload, sim_time) == 8, "step sim_time");
 
 // True when the world may tick this dt. Non-positive or above one second is ERR.
 inline bool StepDtAccepted(float dt) {
