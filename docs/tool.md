@@ -7,20 +7,26 @@ The binary is `./build/uectl`, or `build\Release\uectl.exe` on Windows.
 ## Arguments
 
 ```
-uectl launch|ping|demo --engine <root> --project <uproject> [--map <map>] [--sync] [--window]
-uectl step --dt <seconds> --count <n> --engine <root> --project <uproject> [--map <map>] [--window]
-uectl exec <command> --engine <root> --project <uproject> [--map <map>] [--sync] [--window]
+uectl launch|ping|demo --engine <root> --project <uproject> [--map <map>] [--sync] [--window] [--cmd]
+uectl step --dt <seconds> --count <n> --engine <root> --project <uproject> [--map <map>] [--window] [--cmd]
+uectl exec <command> --engine <root> --project <uproject> [--map <map>] [--sync] [--window] [--cmd]
 ```
 
-`--engine` and `--project` are required. `--map` defaults to `/Engine/Maps/Entry`. `exec` joins its remaining non-option arguments with spaces and sends that string. A missing command, an unknown subcommand, a stray argument, or `step` without both `--dt` and `--count` prints usage and exits 1. `--count` has to be at least 1. `--window` is accepted on every subcommand.
+`--engine` and `--project` are required. `--map` defaults to `/Engine/Maps/Entry`. `exec` joins its remaining non-option arguments with spaces and sends that string. A missing command, an unknown subcommand, a stray argument, or `step` without both `--dt` and `--count` prints usage and exits 1. `--count` has to be at least 1. `--window` and `--cmd` are accepted on every subcommand.
 
-`--engine` is the directory that contains one of these files. A headless launch uses the first that exists:
+`--engine` is the directory that contains the editor binary. The default launch uses the first of these that exists:
+
+- `Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor`
+- `Engine/Binaries/Win64/UnrealEditor.exe`
+- `Engine/Binaries/Linux/UnrealEditor`
+
+`--cmd` uses the first of these that exists:
 
 - `Engine/Binaries/Mac/UnrealEditor-Cmd`
 - `Engine/Binaries/Win64/UnrealEditor-Cmd.exe`
 - `Engine/Binaries/Linux/UnrealEditor-Cmd`
 
-On macOS, `--window` tries `Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor` first and uses `UnrealEditor-Cmd` only if that file is missing. `UnrealEditor-Cmd` cannot become the key process, so its window does not come forward. The app bundle can.
+On macOS, a binary whose path does not contain `.app/Contents/MacOS/` is a console executable, so the default launch uses the app bundle. `UnrealEditor-Cmd` cannot become the key process, so a `--window --cmd` window does not come forward. The app bundle can.
 
 The project path passed to the editor is `std::filesystem::absolute` of `--project`. A relative `.uproject` handed to the editor itself is resolved from `Engine/Binaries/<platform>/`, not from the shell. Pass an absolute path on the command line anyway. That is the path the editor records, and it is the path that shows up in failures.
 
@@ -29,12 +35,14 @@ The project path passed to the editor is `std::filesystem::absolute` of `--proje
 After the region is created and `InitRegion` has returned, the child is:
 
 ```
-UnrealEditor-Cmd <project> <map> -game -nullrhi -unattended -nosplash -nopause -stdout -ExecCmds=t.IdleWhenNotForeground 0 -ShmName=<logical name>
+UnrealEditor <project> <map> -game -nullrhi -unattended -nosplash -nopause -nostdout -ExecCmds=t.IdleWhenNotForeground 0 -ShmName=<logical name>
 ```
+
+`--cmd` uses `UnrealEditor-Cmd` and passes `-stdout`, which puts the engine log on the tool's terminal. The default launch passes `-nostdout`. Linux writes the log to the terminal unless `-nostdout` is set.
 
 `--window` removes `-nullrhi` and `-unattended`, and leaves `-game`. It also passes `-windowed -ResX=1024 -ResY=768`. The engine default is windowed-fullscreen at the desktop size, so those three keep the client at 1024 by 768. Headless `demo` and headless `step` do not pass `--window`, and they keep both flags. A macOS `UnrealEditor-Cmd` window did not come forward with `-unattended` or without it. The app bundle is the launch that can become key.
 
-`-game` is required. The plugin becomes ready only for a Game or PIE world, and commandlets exit on their own. `-nullrhi` disables the renderer. `-stdout` puts the engine log on the tool's terminal. The logical name is the one just created. The editor path and the project path are absolute.
+`-game` is required. The plugin becomes ready only for a Game or PIE world, and commandlets exit on their own. `-nullrhi` disables the renderer. The logical name is the one just created. The editor path and the project path are absolute.
 
 Every launch passes `-ExecCmds=t.IdleWhenNotForeground 0`. The cvar is cheat, so this is an exec and not a project ini. What a value of 1 would skip is `docs/plugin.md`.
 

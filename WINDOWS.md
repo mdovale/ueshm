@@ -8,7 +8,7 @@ The command behavior is `docs/tool.md`. The region layout is `docs/protocol.md`.
 
 Install Visual Studio 2022 17.8 or newer, or Visual Studio 2026. In the installer, select **Desktop development with C++**. This engine wants the MSVC toolset **14.44** (Visual Studio 2022 17.14) or **14.50** (Visual Studio 2026), and a Windows SDK. The preferred SDK is 10.0.22621. CMake comes with that workload.
 
-For the engine demo, install Unreal Engine 5.8 as well. The folder you will pass as `--engine` is the one that contains `Engine\Binaries\Win64\UnrealEditor-Cmd.exe`, usually `C:\Program Files\Epic Games\UE_5.8`.
+For the engine demo, install Unreal Engine 5.8 as well. The folder you will pass as `--engine` is the one that contains `Engine\Binaries\Win64\UnrealEditor.exe`, usually `C:\Program Files\Epic Games\UE_5.8`. `--cmd` uses `UnrealEditor-Cmd.exe` in that same folder. The flag is `docs/tool.md`.
 
 ## 2. Get the source
 

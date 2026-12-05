@@ -32,6 +32,7 @@ struct Options {
 	std::uint32_t count = 0;
 	bool sync = false;
 	bool window = false;
+	bool cmd = false;
 	bool has_dt = false;
 	bool has_count = false;
 };
@@ -56,9 +57,9 @@ struct Session {
 // Print the command line to stderr.
 void Usage() {
 	std::fprintf(stderr,
-		"usage: uectl launch|ping|demo --engine <root> --project <uproject> [--map <map>] [--sync] [--window]\n"
-		"       uectl step --dt <seconds> --count <n> --engine <root> --project <uproject> [--map <map>] [--window]\n"
-		"       uectl exec <command> --engine <root> --project <uproject> [--map <map>] [--sync] [--window]\n");
+		"usage: uectl launch|ping|demo --engine <root> --project <uproject> [--map <map>] [--sync] [--window] [--cmd]\n"
+		"       uectl step --dt <seconds> --count <n> --engine <root> --project <uproject> [--map <map>] [--window] [--cmd]\n"
+		"       uectl exec <command> --engine <root> --project <uproject> [--map <map>] [--sync] [--window] [--cmd]\n");
 }
 
 // Fill `opt` from argv. False means the caller should print usage.
@@ -95,6 +96,8 @@ bool Parse(int argc, char** argv, Options* opt) {
 			opt->sync = true;
 		} else if (arg == "--window") {
 			opt->window = true;
+		} else if (arg == "--cmd") {
+			opt->cmd = true;
 		} else if (arg == "--dt") {
 			if (i + 1 >= argc) {
 				return false;
@@ -148,15 +151,19 @@ bool Parse(int argc, char** argv, Options* opt) {
 }
 
 // First editor binary that exists under `root`, or an empty path.
-// A windowed macOS launch prefers the app bundle. UnrealEditor-Cmd cannot become key.
-std::filesystem::path EditorPath(const std::filesystem::path& root, bool window) {
+// The default is UnrealEditor, which keeps the log off the terminal. --cmd selects UnrealEditor-Cmd.
+std::filesystem::path EditorPath(const std::filesystem::path& root, bool cmd) {
 	std::vector<std::filesystem::path> candidates;
-	if (window) {
+	if (cmd) {
+		candidates.push_back(root / "Engine/Binaries/Mac/UnrealEditor-Cmd");
+		candidates.push_back(root / "Engine/Binaries/Win64/UnrealEditor-Cmd.exe");
+		candidates.push_back(root / "Engine/Binaries/Linux/UnrealEditor-Cmd");
+	} else {
+		// Outside `.app/Contents/MacOS/`, macOS treats the binary as a console executable.
 		candidates.push_back(root / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor");
+		candidates.push_back(root / "Engine/Binaries/Win64/UnrealEditor.exe");
+		candidates.push_back(root / "Engine/Binaries/Linux/UnrealEditor");
 	}
-	candidates.push_back(root / "Engine/Binaries/Mac/UnrealEditor-Cmd");
-	candidates.push_back(root / "Engine/Binaries/Win64/UnrealEditor-Cmd.exe");
-	candidates.push_back(root / "Engine/Binaries/Linux/UnrealEditor-Cmd");
 	for (const std::filesystem::path& candidate : candidates) {
 		std::error_code ec;
 		if (std::filesystem::is_regular_file(candidate, ec) && !ec) {
@@ -351,7 +358,7 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 
-	const std::filesystem::path editor = EditorPath(opt.engine, opt.window);
+	const std::filesystem::path editor = EditorPath(opt.engine, opt.cmd);
 	if (editor.empty()) {
 		return Fail("editor not found");
 	}
@@ -398,7 +405,13 @@ int main(int argc, char** argv) {
 	}
 	launch.push_back("-nosplash");
 	launch.push_back("-nopause");
-	launch.push_back("-stdout");
+	// --cmd prints the engine log on this terminal. The default launch stays quiet.
+	// Linux writes the log unless -nostdout is set.
+	if (opt.cmd) {
+		launch.push_back("-stdout");
+	} else {
+		launch.push_back("-nostdout");
+	}
 	launch.push_back("-ExecCmds=t.IdleWhenNotForeground 0");
 	launch.push_back("-ShmName=" + name);
 	session.process = Process::Launch(launch);
