@@ -1,6 +1,6 @@
 # Build
 
-CMake builds `uectl` and the tests. Unreal builds the plugin. CI runs the tests and does not install the engine. The engine run is manual.
+CMake builds `uectl`, the programs under `demo/`, and the tests. Unreal builds the plugin. CI runs the tests and does not install the engine. The engine run is manual.
 
 ## Scripts
 
@@ -38,6 +38,7 @@ Targets:
 | `process` | `tool/process_posix.cpp` or `tool/process_win.cpp` |
 | `session` | `tool/session.cpp`, linked to `shm` and `process` |
 | `uectl` | `tool/main.cpp`, linked to `session` |
+| `demo_ping` | `demo/ping.cpp`, linked to `session` |
 | `shm_test` | `tests/shm_test.cpp` |
 | `ring_test` | `tests/ring_test.cpp`, linked to `Threads` |
 

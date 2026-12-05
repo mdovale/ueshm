@@ -32,7 +32,7 @@ The tool creates the region and the child. The plugin only opens the region. Byt
 
 ## Build and run
 
-CMake builds `uectl` and the tests. It does not build the plugin. Unreal does not compile a missing module under `-unattended`, so build the plugin once before any engine command. Commands, generators, and CI are in `docs/build.md`.
+CMake builds `uectl`, the programs under `demo/`, and the tests. It does not build the plugin. Unreal does not compile a missing module under `-unattended`, so build the plugin once before any engine command. Commands, generators, and CI are in `docs/build.md`.
 
 `./build.sh` builds the tool and the plugin, and finds the engine when `--engine` is not given. `./test.sh` builds the tool and runs the tests. Both also run in Git Bash on Windows. Their flags and the engine search are in `docs/build.md`.
 
@@ -70,6 +70,14 @@ Run, again with an absolute project path:
 ./build/uectl exec "stat fps" --engine "<UE>" --project "<abs>/project/ueshm.uproject"
 ./build/uectl launch --engine "<UE>" --project "<abs>/project/ueshm.uproject"
 ```
+
+The programs under `demo/` link the same session library:
+
+```
+./build/demo_ping --engine "<UE>" --project "<abs>/project/ueshm.uproject"
+```
+
+`demo_ping` prints the same `pong` line as `uectl ping`. Each program's flags and lines are in `docs/tool.md`.
 
 `--map` defaults to `/Engine/Maps/Entry`. `demo` prints `spawned 1000` and exits 0. `step --dt 0.1 --count 10` prints `stepped 10` and exits 0. `step` with `--window` prints the same line; the window shows a HUD whose frame line reaches 10. The cubes do not show yet; `docs/plugin.md` has what was seen. `ping` prints `pong <nonce>`. `exec` prints `ok 1`. `launch` prints the shared-memory name and waits until the process exits. The engine log contains `ueshm ready`.
 

@@ -112,6 +112,12 @@ A bad frame prints `step frame`. A bad speed prints `step speed`. Spawn, dump, q
 
 `QUIT` requires an `ACK`. The tool then waits up to 60 s for exit code 0.
 
+## Demo programs
+
+Each file under `demo/` is one `main` over the session library. None adds an order. The binaries are `./build/demo_<name>`, or `build\Release\demo_<name>.exe` on Windows. Each takes the session flags, prints its usage line on anything else, and exits 1 there.
+
+`demo_ping` is headless. It sends `PING` with the nonce `uectl ping` uses, `0x55aa55aa55aa55aa`, requires `PONG` with that nonce and an 8-byte payload, prints `pong <hex>`, and sends `QUIT`. It refuses `--count`. Its failure lines are the ones `ping` uses.
+
 ## Cleanup
 
 The session owns the region and the child. If the process returns while the child is still alive, the destructor `SIGKILL`s it (TerminateProcess on Windows) and waits. It then release-stores `state = 2`. The region destructor unmaps and, on POSIX, unlinks the object. Windows drops the mapping when this last handle closes.
